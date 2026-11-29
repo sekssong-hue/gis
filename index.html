@@ -187,13 +187,24 @@
       flex-shrink: 0;
     }
 
-    /* 우측 서버 연결 상태 + 자동/수동 테마 제어 묶음입니다 */
+    /* 우측 서버 연결 상태 + 확인창/알람소리 스위치 + 자동/수동 테마 제어 묶음입니다 */
     .server-status-cluster {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
       margin-left: auto;
+    }
+
+    /* 상단 서버 연결 상태 옆에 배치되는 스위치 그룹 스타일입니다 */
+    .top-switch-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-color);
     }
 
     /* 서버 연결 상태 텍스트 스타일입니다 */
@@ -1115,7 +1126,7 @@
       white-space: nowrap;
     }
 
-    /* 지도 제어 버튼 및 알림 스위치 바입니다 */
+    /* 지도 제어 버튼 바입니다 */
     .route-control-bar {
       width: 100%;
       display: flex;
@@ -1196,6 +1207,7 @@
       font-size: 0.8rem;
       font-weight: 800;
       color: var(--text-sub);
+      white-space: nowrap;
     }
     .switch {
       position: relative;
@@ -1564,9 +1576,28 @@
       </div>
     </div>
 
-    <!-- 우측: 서버 연결 상태 + 일출·일몰 자동/수동 테마 제어 영역입니다 -->
+    <!-- 우측: 서버 연결 상태 + 확인창/알람소리 스위치 + 일출·일몰 자동/수동 테마 제어 영역입니다 -->
     <div class="server-status-cluster">
       <div id="connection-status">서버 연결 확인 중...</div>
+
+      <!-- 오른쪽 패널에서 상단 '서버 연결됨' 옆으로 이동한 확인창·알람소리 스위치 그룹입니다 -->
+      <div class="top-switch-group">
+        <div class="alarm-switch-container">
+          <span>💬 확인창</span>
+          <label class="switch">
+            <input type="checkbox" id="confirmAlertToggle" onchange="toggleConfirmAlert()" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="alarm-switch-container">
+          <span>🔔 알람소리</span>
+          <label class="switch">
+            <input type="checkbox" id="alarmToggle" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
       <span class="theme-mode-badge auto-active" id="theme-auto-status" title="일출·일몰 시각 연동 상태">🌓 일출·일몰 자동</span>
       <button type="button" class="btn-theme-toggle" id="btn-theme-toggle" onclick="toggleThemeMode()" title="수동으로 낮/밤 모드 전환 (수동 고정 모드로 전환됨)">☀️ 낮 모드</button>
       <button type="button" class="btn-theme-auto is-auto" id="btn-theme-auto" onclick="enableAutoSolarTheme()" style="display:none;" title="일출·일몰 시각에 맞춰 자동 전환 모드로 복귀">🔄 자동전환</button>
@@ -1735,9 +1766,9 @@
           </div>
         </div>
 
-        <!-- 수역 환경 선택, 지도 추적 모드, 촬영·측량 모드, 초기화, 확인창·알람소리 스위치 바입니다 -->
-        <div class="route-control-bar" style="flex-wrap: nowrap; overflow-x: auto; gap: 8px; justify-content: flex-start;">
-          <div style="display:flex; gap:6px; align-items:center; flex-shrink: 0;">
+        <!-- 수역 환경 선택, 지도 추적 모드, 촬영·측량 모드, 초기화 제어 바입니다 -->
+        <div class="route-control-bar" style="flex-wrap: wrap; gap: 6px; justify-content: flex-start;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%;">
             <select id="waterEnvSelect" onchange="changeWaterEnvironment()" title="운항 수역 환경 선택 (경보 반경 및 계기판 자동 조정)"
                     style="background:var(--surface-input); color:var(--accent-color); border:1.5px solid var(--accent-border); border-radius:6px; padding:4px 8px; font-size:0.8rem; font-weight:800; min-height:36px; outline:none; color-scheme:var(--color-scheme-val);">
               <option value="inland">🏞️ 내수면 (강·호수)</option>
@@ -1750,25 +1781,6 @@
             <button class="btn-reset" onclick="resetTrack()">궤적 초기화</button>
             <button class="btn-reset" onclick="resetRoute()">항로 초기화</button>
             <button class="btn-reset" onclick="resetZones()">구역 초기화</button>
-          </div>
-
-          <div style="width: 1px; background: var(--border-color); flex-shrink: 0; align-self: stretch; margin: 2px 0;"></div>
-
-          <div style="display:flex; gap: 10px; align-items:center; flex-shrink:0; margin-left: auto;">
-            <div class="alarm-switch-container">
-              <span>💬 확인창</span>
-              <label class="switch">
-                <input type="checkbox" id="confirmAlertToggle" onchange="toggleConfirmAlert()" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-            <div class="alarm-switch-container">
-              <span>🔔 알람소리</span>
-              <label class="switch">
-                <input type="checkbox" id="alarmToggle" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
           </div>
         </div>
 
@@ -2072,11 +2084,9 @@
         if (sr <= ss) {
           return (nowMin >= sr && nowMin < ss) ? 'light' : 'dark';
         } else {
-          // 자정을 걸치는 극단 위도 예외 처리
           return (nowMin >= sr || nowMin < ss) ? 'light' : 'dark';
         }
       }
-      // 일출·일몰 계산 전 fallback (06:00~18:00 낮, 그 외 밤)
       const hr = now.getHours();
       return (hr >= 6 && hr < 18) ? 'light' : 'dark';
     }
@@ -2122,7 +2132,6 @@
         isAutoSolarTheme = true;
       }
 
-      // 일출·일몰 시각을 먼저 계산해 현재 시각에 맞는 초기 모드를 결정합니다
       updateSurroundWidgets();
 
       if (isAutoSolarTheme) {
@@ -2289,7 +2298,6 @@
         if (lastTripEl) lastTripEl.innerText = "기록 없음";
       }
 
-      // 일출·일몰 시각이 갱신될 때 자동 전환 모드라면 현재 시각과 대조해 적용합니다
       if (isAutoSolarTheme) {
         syncThemeWithSunriseSunset(now);
       } else {
@@ -3701,7 +3709,6 @@
       if (now.getSeconds() % 15 === 0) {
         updateOnlineShipBadges();
       }
-      // 자정이 지나 날짜가 바뀌면 일출/일몰·달 위상·당일 통계를 갱신합니다
       if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() === 0) {
         updateSurroundWidgets();
       } else if (isAutoSolarTheme) {
@@ -4972,7 +4979,6 @@
       }
       drawSpeedometer(currentSpeedKts, currentSpeedKmh);
 
-      // GPS 오차가 극단적으로 크지 않을 때 자동 출항 시작 및 자동 도착·종료 좌표를 분석합니다
       if (accuracyM <= 120) {
         evaluateAutoVoyageByGps(currentLat, currentLng, currentSpeedKts);
       }
