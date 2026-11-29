@@ -1778,6 +1778,7 @@
             <button class="btn-reset btn-survey-mode" id="btn-survey-mode-toggle" onclick="toggleSurveyMode()">📷 촬영·측량 모드 OFF</button>
             <button class="btn-reset btn-calibrate" id="btn-calibrate-toggle" onclick="toggleCalibrationMode()">위치 수동보정</button>
             <button class="btn-reset" onclick="resetCalibration()">GPS 원복</button>
+            <button class="btn-reset" onclick="configureAutoVoyagePoints()" title="자동 출항·도착 감지를 위한 기준 좌표 및 반경 설정">📍 출항·도착 기준점</button>
             <button class="btn-reset" onclick="resetTrack()">궤적 초기화</button>
             <button class="btn-reset" onclick="resetRoute()">항로 초기화</button>
             <button class="btn-reset" onclick="resetZones()">구역 초기화</button>
@@ -1889,8 +1890,9 @@
     /* =============================================================
        GPS 좌표·속도 기반 자동 출항 시작 및 자동 도착·종료 설정
        ============================================================= */
-    // 현장 선착장/도착지 좌표와 자동 판정 기준값입니다 (필요 시 현장에 맞게 숫자를 조정하세요)
-    const AUTO_VOYAGE_CONFIG = {
+    // 현장 선착장/도착지 좌표와 자동 판정 기준값입니다 (로컬 저장소 연동 및 사용자 변경 지원)
+    const AUTO_VOYAGE_STORAGE_KEY = 'ship_auto_voyage_config_v1';
+    const DEFAULT_AUTO_VOYAGE_CONFIG = {
       departurePoint: { lat: 35.1885, lng: 128.0832 }, // 출발 기준 지점 위도·경도
       arrivalPoint:   { lat: 35.1885, lng: 128.0832 }, // 도착 기준 지점 위도·경도 (회항 시 출발지와 동일하거나 별도 지정)
       departureLeaveRadiusM: 45, // 대기 중 이 거리(m) 이상 벗어나면 출항 후보로 판정
@@ -1900,6 +1902,112 @@
       confirmCount:          3,   // GPS 오차 방지를 위한 연속 확인 횟수
       cooldownMs:            25000 // 자동 종료 직후 즉시 재출항 오인식 방지 대기 시간(ms)
     };
+    const AUTO_VOYAGE_CONFIG = JSON.parse(JSON.stringify(DEFAULT_AUTO_VOYAGE_CONFIG));
+
+    // 저장된 자동 출항·도착 기준점 설정을 불러옵니다
+    function loadAutoVoyageConfig() {
+      try {
+        const raw = localStorage.getItem(AUTO_VOYAGE_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.departurePoint && typeof parsed.departurePoint.lat === 'number' && typeof parsed.departurePoint.lng === 'number') {
+          AUTO_VOYAGE_CONFIG.departurePoint = { lat: parsed.departurePoint.lat, lng: parsed.departurePoint.lng };
+        }
+        if (parsed && parsed.arrivalPoint && typeof parsed.arrivalPoint.lat === 'number' && typeof parsed.arrivalPoint.lng === 'number') {
+          AUTO_VOYAGE_CONFIG.arrivalPoint = { lat: parsed.arrivalPoint.lat, lng: parsed.arrivalPoint.lng };
+        }
+        if (typeof parsed.departureLeaveRadiusM === 'number' && parsed.departureLeaveRadiusM >= 10) {
+          AUTO_VOYAGE_CONFIG.departureLeaveRadiusM = parsed.departureLeaveRadiusM;
+        }
+        if (typeof parsed.arrivalEnterRadiusM === 'number' && parsed.arrivalEnterRadiusM >= 10) {
+          AUTO_VOYAGE_CONFIG.arrivalEnterRadiusM = parsed.arrivalEnterRadiusM;
+        }
+      } catch (e) {
+        console.warn("자동 출항·도착 기준점 불러오기 실패:", e);
+      }
+    }
+
+    // 현재 자동 출항·도착 기준점 설정을 로컬 저장소에 저장합니다
+    function saveAutoVoyageConfig() {
+      try {
+        localStorage.setItem(AUTO_VOYAGE_STORAGE_KEY, JSON.stringify({
+          departurePoint: AUTO_VOYAGE_CONFIG.departurePoint,
+          arrivalPoint: AUTO_VOYAGE_CONFIG.arrivalPoint,
+          departureLeaveRadiusM: AUTO_VOYAGE_CONFIG.departureLeaveRadiusM,
+          arrivalEnterRadiusM: AUTO_VOYAGE_CONFIG.arrivalEnterRadiusM
+        }));
+      } catch (e) {
+        console.warn("자동 출항·도착 기준점 저장 실패:", e);
+      }
+    }
+
+    // 사용자가 현재 위치, 목적지 또는 직접 입력 좌표로 자동 출항·도착 기준점을 설정합니다
+    function configureAutoVoyagePoints() {
+      const dep = AUTO_VOYAGE_CONFIG.departurePoint;
+      const arr = AUTO_VOYAGE_CONFIG.arrivalPoint;
+      const choice = prompt(
+        "📍 자동 출항·도착 기준점 설정\n" +
+        `• 현재 출발 기준점: ${dep.lat.toFixed(5)}, ${dep.lng.toFixed(5)} (이탈 반경 ${AUTO_VOYAGE_CONFIG.departureLeaveRadiusM}m)\n` +
+        `• 현재 도착 기준점: ${arr.lat.toFixed(5)}, ${arr.lng.toFixed(5)} (진입 반경 ${AUTO_VOYAGE_CONFIG.arrivalEnterRadiusM}m)\n\n` +
+        "원하는 작업 번호를 입력하세요:\n" +
+        "1: 현재 선박 위치를 출발·도착 기준점으로 동시 지정 (회항 노선)\n" +
+        "2: 현재 선박 위치를 출발 기준점으로 지정\n" +
+        "3: 현재 선박(또는 안내 중인 목적지)을 도착 기준점으로 지정\n" +
+        "4: 출발·도착 좌표 및 감지 반경(m) 직접 입력\n" +
+        "0: 기본값(물빛나루쉼터 인근)으로 초기화",
+        "1"
+      );
+      if (choice === null) return;
+      const mode = choice.trim();
+
+      if (mode === "1") {
+        AUTO_VOYAGE_CONFIG.departurePoint = { lat: currentLat, lng: currentLng };
+        AUTO_VOYAGE_CONFIG.arrivalPoint = { lat: currentLat, lng: currentLng };
+        saveAutoVoyageConfig();
+        showNotification(`출발·도착 기준점이 현재 위치(${currentLat.toFixed(5)}, ${currentLng.toFixed(5)})로 설정되었습니다.`);
+      } else if (mode === "2") {
+        AUTO_VOYAGE_CONFIG.departurePoint = { lat: currentLat, lng: currentLng };
+        saveAutoVoyageConfig();
+        showNotification(`출발 기준점이 현재 위치(${currentLat.toFixed(5)}, ${currentLng.toFixed(5)})로 설정되었습니다.`);
+      } else if (mode === "3") {
+        const target = (typeof activeNaviDest !== 'undefined' && activeNaviDest)
+          ? { lat: activeNaviDest.lat, lng: activeNaviDest.lng, label: activeNaviDest.name }
+          : { lat: currentLat, lng: currentLng, label: '현재 선박 위치' };
+        AUTO_VOYAGE_CONFIG.arrivalPoint = { lat: target.lat, lng: target.lng };
+        saveAutoVoyageConfig();
+        showNotification(`도착 기준점이 [${target.label}](${target.lat.toFixed(5)}, ${target.lng.toFixed(5)})로 설정되었습니다.`);
+      } else if (mode === "4") {
+        const depInput = prompt("출발 기준 위도, 경도를 입력하세요 (예: 35.1885, 128.0832):", `${dep.lat.toFixed(5)}, ${dep.lng.toFixed(5)}`);
+        if (depInput === null) return;
+        const parsedDep = parseCoordinateQuery(depInput);
+        if (!parsedDep) {
+          showNotification("출발 좌표 형식이 올바르지 않습니다. (예: 35.1885, 128.0832)");
+          return;
+        }
+        const arrInput = prompt("도착 기준 위도, 경도를 입력하세요 (예: 35.1885, 128.0832):", `${arr.lat.toFixed(5)}, ${arr.lng.toFixed(5)}`);
+        if (arrInput === null) return;
+        const parsedArr = parseCoordinateQuery(arrInput);
+        if (!parsedArr) {
+          showNotification("도착 좌표 형식이 올바르지 않습니다.");
+          return;
+        }
+        const leaveRadStr = prompt("출발 이탈 감지 반경(m)을 입력하세요 (최소 10m):", String(AUTO_VOYAGE_CONFIG.departureLeaveRadiusM));
+        const enterRadStr = prompt("도착 진입 감지 반경(m)을 입력하세요 (최소 10m):", String(AUTO_VOYAGE_CONFIG.arrivalEnterRadiusM));
+        const leaveRad = Math.max(10, parseInt(leaveRadStr, 10) || AUTO_VOYAGE_CONFIG.departureLeaveRadiusM);
+        const enterRad = Math.max(10, parseInt(enterRadStr, 10) || AUTO_VOYAGE_CONFIG.arrivalEnterRadiusM);
+
+        AUTO_VOYAGE_CONFIG.departurePoint = parsedDep;
+        AUTO_VOYAGE_CONFIG.arrivalPoint = parsedArr;
+        AUTO_VOYAGE_CONFIG.departureLeaveRadiusM = leaveRad;
+        AUTO_VOYAGE_CONFIG.arrivalEnterRadiusM = enterRad;
+        saveAutoVoyageConfig();
+        showNotification(`자동 출항·도착 기준점이 저장되었습니다.\n출발(${parsedDep.lat.toFixed(5)}, ${parsedDep.lng.toFixed(5)}, ${leaveRad}m) / 도착(${parsedArr.lat.toFixed(5)}, ${parsedArr.lng.toFixed(5)}, ${enterRad}m)`);
+      } else if (mode === "0") {
+        Object.assign(AUTO_VOYAGE_CONFIG, JSON.parse(JSON.stringify(DEFAULT_AUTO_VOYAGE_CONFIG)));
+        saveAutoVoyageConfig();
+        showNotification("자동 출항·도착 기준점이 초기 기본값으로 복원되었습니다.");
+      }
+    }
 
     // GPS 자동 감지 카운터 및 쿨다운 상태 변수입니다
     let autoStartMatchCount = 0;
@@ -2375,7 +2483,7 @@
         localStorage.setItem('ship_gauge_size', String(clamped));
       } catch (e) {}
 
-      drawSpeedometer(currentSpeedKts, currentSpeedKmh);
+      drawSpeedometer(currentSpeedKts, currentSpeedKmh, true);
     }
 
     // 계기판 크기를 일정 단계만큼 증감합니다
@@ -2769,6 +2877,7 @@
       initLayoutPreferences();
       initPanelResizer();
       initRightPanelCollapse();
+      loadAutoVoyageConfig();
       loadShipsList();
       loadSavedDestinations();
       updateVWorldKeyButtonState();
@@ -2809,10 +2918,15 @@
       }
     }
 
-    // 현재 테마 변수와 최대 노트에 맞춰 아날로그 속도계 Canvas를 그립니다
-    function drawSpeedometer(speedKts = 0, speedKmh = 0) {
+    let lastDrawnGaugeState = "";
+
+    // 현재 테마 변수와 최대 노트에 맞춰 아날로그 속도계 Canvas를 그립니다 (동일 상태 중복 렌더링 방지)
+    function drawSpeedometer(speedKts = 0, speedKmh = 0, forceRedraw = false) {
       const canvas = document.getElementById('speedometer');
       if (!canvas) return;
+      const stateSignature = `${speedKts.toFixed(2)}|${speedKmh.toFixed(2)}|${gaugeMaxSpeedKts}|${currentThemeMode}`;
+      if (!forceRedraw && stateSignature === lastDrawnGaugeState) return;
+      lastDrawnGaugeState = stateSignature;
       const ctx = canvas.getContext('2d');
       const width = canvas.width;
       const height = canvas.height;
@@ -3087,6 +3201,12 @@
     let shipsRefListener = null;
     let forceStopListener = null;
 
+    // Firebase Realtime Database 경로에 사용할 수 없는 특수문자(., $, #, [, ], /)를 안전하게 인코딩합니다
+    function sanitizeFirebaseKey(name) {
+      if (!name) return "";
+      return encodeURIComponent(String(name).trim()).replace(/\./g, '%2E');
+    }
+
     try {
       if (typeof firebase !== 'undefined') {
         firebase.initializeApp(firebaseConfig);
@@ -3287,10 +3407,12 @@
       updateOnlineShipBadges();
 
       if (isFirebaseReady && currentShipName) {
-        firebase.database().ref('ships/' + currentShipName).update({
+        firebase.database().ref('ships/' + sanitizeFirebaseKey(currentShipName)).update({
+          shipName: currentShipName,
           tripStatus: '운항 중',
           startTime: startTimeStr,
-          endTime: ''
+          endTime: '',
+          updatedAt: Date.now()
         });
       }
 
@@ -3408,7 +3530,7 @@
     }
 
     // 수동 또는 자동 정지 조건에 따라 트립을 종료하고 Firebase 상태를 갱신합니다
-    function stopAndSaveTracking(isAuto = false) {
+    function stopAndSaveTracking(isAuto = false, skipFirebaseUpdate = false) {
       if (!tripStartTime) {
         tripStartTime = new Date(Date.now() - 60000);
       }
@@ -3440,11 +3562,12 @@
       locationBadge.style.display = 'none';
       updateOnlineShipBadges();
 
-      if (isFirebaseReady && currentShipName) {
+      if (!skipFirebaseUpdate && isFirebaseReady && currentShipName && isMyShipOperating) {
         const endTimeStr = document.getElementById('end-time-input').value;
-        firebase.database().ref('ships/' + currentShipName).update({
+        firebase.database().ref('ships/' + sanitizeFirebaseKey(currentShipName)).update({
           tripStatus: '출항 대기 중',
-          endTime: endTimeStr
+          endTime: endTimeStr,
+          updatedAt: Date.now()
         });
       }
 
@@ -3491,7 +3614,8 @@
     function listenToForceStop() {
       if (!currentShipName || !isFirebaseReady) return;
 
-      const shipRef = firebase.database().ref('ships/' + currentShipName);
+      const shipKey = sanitizeFirebaseKey(currentShipName);
+      const shipRef = firebase.database().ref('ships/' + shipKey);
       if (forceStopListener) shipRef.off('value', forceStopListener);
 
       forceStopListener = shipRef.on('value', (snapshot) => {
@@ -3499,9 +3623,10 @@
         if (data && (data.forceStop === true || data.isOperating === false)) {
           if (!isMyShipOperating) return;
 
+          const stoppedShip = currentShipName;
           cleanUpOperation();
-          showNotification(`[⚠️ 경고] 관리자에 의해 [${currentShipName}]의 운항이 강제로 해제되었습니다.`);
-          shipRef.remove();
+          shipRef.remove().catch(() => {});
+          showNotification(`[⚠️ 경고] 관리자에 의해 [${stoppedShip}]의 운항이 강제로 해제되었습니다.`);
         }
       });
     }
@@ -3513,7 +3638,8 @@
 
       if (isFirebaseReady) {
         try {
-          const targetRef = firebase.database().ref('ships/' + currentShipName);
+          const shipKey = sanitizeFirebaseKey(currentShipName);
+          const targetRef = firebase.database().ref('ships/' + shipKey);
           const snapshot = await targetRef.once('value');
           const data = snapshot.val();
           if (data && data.isOperating) {
@@ -3559,26 +3685,28 @@
       showNotification(`선박 [${currentShipName}] 운항 등록이 완료되었습니다.`);
     }
 
-    // Firebase에서 선박 데이터를 제거하고 운항 상태를 해제합니다
+    // 진행 중인 트립을 먼저 저장·정리한 뒤 Firebase에서 선박 데이터를 제거하고 운항 상태를 해제합니다
     async function stopShipOperation() {
       if (!isMyShipOperating) return;
+      const targetShipName = currentShipName;
 
-      if (isFirebaseReady && currentShipName) {
+      cleanUpOperation();
+
+      if (isFirebaseReady && targetShipName) {
         try {
-          await firebase.database().ref('ships/' + currentShipName).remove();
+          await firebase.database().ref('ships/' + sanitizeFirebaseKey(targetShipName)).remove();
         } catch(err) {
           console.error("Firebase 해제 실패:", err);
         }
       }
 
-      cleanUpOperation();
-      showNotification(`선박 [${currentShipName}] 운항 등록이 해제되었습니다.`);
+      showNotification(`선박 [${targetShipName}] 운항 등록이 해제되었습니다.`);
     }
 
     // 트립 종료 및 리스너 정리를 수행하고 UI를 대기 상태로 되돌립니다
     function cleanUpOperation() {
       if (isDrivingStarted) {
-        stopAndSaveTracking(false);
+        stopAndSaveTracking(false, true);
       } else if (autoStopTimer) {
         clearTimeout(autoStopTimer);
         autoStopTimer = null;
@@ -3588,7 +3716,7 @@
       autoEndMatchCount = 0;
 
       if (forceStopListener && currentShipName && isFirebaseReady) {
-        firebase.database().ref('ships/' + currentShipName).off('value', forceStopListener);
+        firebase.database().ref('ships/' + sanitizeFirebaseKey(currentShipName)).off('value', forceStopListener);
         forceStopListener = null;
       }
 
@@ -3630,14 +3758,32 @@
       return `${s}초`;
     }
 
-    // 인라인 Service Worker를 등록해 PWA 실행 환경을 지원합니다
+    // 인라인 Service Worker를 등록해 PWA 실행 및 오프라인 캐시 폴백을 지원합니다
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         try {
           const swCode = `
+            const CACHE_NAME = 'ship-gis-offline-v1';
             self.addEventListener('install', e => self.skipWaiting());
-            self.addEventListener('activate', e => self.clients.claim());
-            self.addEventListener('fetch', e => e.respondWith(fetch(e.request)));
+            self.addEventListener('activate', e => {
+              e.waitUntil(
+                caches.keys().then(keys => Promise.all(
+                  keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+                )).then(() => self.clients.claim())
+              );
+            });
+            self.addEventListener('fetch', e => {
+              if (e.request.method !== 'GET') return;
+              e.respondWith(
+                fetch(e.request).then(res => {
+                  if (res && res.status === 200 && res.type === 'basic') {
+                    const clone = res.clone();
+                    caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone)).catch(() => {});
+                  }
+                  return res;
+                }).catch(() => caches.match(e.request))
+              );
+            });
           `;
           const blob = new Blob([swCode], { type: 'text/javascript' });
           const swUrl = URL.createObjectURL(blob);
@@ -4835,6 +4981,16 @@
       return { name: fallbackName, address: `위도 ${lat.toFixed(5)}, 경도 ${lng.toFixed(5)}` };
     }
 
+    // HTML 특수문자를 안전하게 이스케이프합니다
+    function escapeHtmlText(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     // 지도 팝업에서 선택한 지점을 저장목록에 추가합니다
     function saveClickedMapPoint(lat, lng, encodedName, encodedAddr) {
       const name = decodeURIComponent(encodedName);
@@ -4893,8 +5049,8 @@
         const encAddr = encodeURIComponent(geo.address);
         m.setPopupContent(`
           <div style="min-width:190px; line-height:1.45;">
-            <b>📍 ${geo.name}</b><br>
-            <span style="font-size:11px; color:#444;">${geo.address}</span><br>
+            <b>📍 ${escapeHtmlText(geo.name)}</b><br>
+            <span style="font-size:11px; color:#444;">${escapeHtmlText(geo.address)}</span><br>
             <span style="font-size:11px; color:#666;">좌표: ${lat.toFixed(5)}, ${lng.toFixed(5)}</span>
             <button type="button" class="popup-save-btn" onclick="saveClickedMapPoint(${lat}, ${lng}, '${encName}', '${encAddr}')">⭐ 목적지 목록에 저장</button>
           </div>
@@ -4924,7 +5080,9 @@
       }
     }
 
-    // 새 GPS 위치 수신 시 속도·방위·트립 궤적·지도 중심/회전·자동 출항/도착·길안내·충돌경보·서버 송출을 갱신합니다
+    let lastMyShipIconSignature = "";
+
+    // 새 GPS 위치 수신 시 오차 필터링·속도·방위·트립 궤적·지도 중심/회전·자동 출항/도착·길안내·충돌경보·서버 송출을 갱신합니다
     function handlePositionUpdate(position) {
       const lat = position.coords.latitude;
       const lng = position.coords.longitude;
@@ -4933,11 +5091,23 @@
       let speedMps = position.coords.speed;
       const heading = position.coords.heading;
 
-      if ((speedMps === null || speedMps === undefined || speedMps === 0) && lastLat !== null && lastGpsTime !== null) {
-        const distMeters = getDistanceInMeters(lastLat, lastLng, lat, lng);
+      // GPS 정밀도가 극도로 낮은(250m 초과) 튐 데이터는 무시합니다 (최초 수신 제외)
+      if (!isFirstGps && accuracyM > 250) {
+        return;
+      }
+
+      const prevLat = lastLat;
+      const prevLng = lastLng;
+
+      if ((speedMps === null || speedMps === undefined || speedMps === 0) && prevLat !== null && lastGpsTime !== null) {
+        const distMeters = getDistanceInMeters(prevLat, prevLng, lat, lng);
         const timeDiffSec = (currentTime - lastGpsTime) / 1000;
-        if (timeDiffSec > 0.2 && timeDiffSec < 30) {
-          speedMps = distMeters / timeDiffSec;
+        // 정밀도 오차 범위 이내의 미세 흔들림은 0으로 처리하고 비정상 점프 속도를 차단합니다
+        if (timeDiffSec > 0.2 && timeDiffSec < 30 && accuracyM <= 80) {
+          const calcMps = distMeters > Math.max(3, accuracyM * 0.35) ? (distMeters / timeDiffSec) : 0;
+          if (calcMps <= 45) {
+            speedMps = calcMps;
+          }
         }
       }
 
@@ -4958,7 +5128,7 @@
 
       let rawKts = 0;
       if (speedMps !== null && speedMps !== undefined && !isNaN(speedMps)) {
-        rawKts = speedMps * MPS_TO_KTS;
+        rawKts = Math.min(80, Math.max(0, speedMps * MPS_TO_KTS));
       }
 
       currentSpeedKts = (currentSpeedKts * 0.6) + (rawKts * 0.4);
@@ -4968,8 +5138,8 @@
       if (currentSpeedKts >= 0.5) {
         if (typeof heading === 'number' && !isNaN(heading)) {
           currentHeading = heading;
-        } else if (lastLat !== null && lastLng !== null) {
-          currentHeading = calculateBearing(lastLat, lastLng, currentLat, currentLng);
+        } else if (prevLat !== null && prevLng !== null) {
+          currentHeading = calculateBearing(prevLat, prevLng, currentLat, currentLng);
         }
       }
 
@@ -4983,12 +5153,14 @@
         evaluateAutoVoyageByGps(currentLat, currentLng, currentSpeedKts);
       }
 
-      if (isDrivingStarted) {
+      if (isDrivingStarted && accuracyM <= 100) {
         tripSpeedList.push(currentSpeedKts);
         if (currentSpeedKts > tripMaxSpeed) tripMaxSpeed = currentSpeedKts;
 
         const lastPt = trackPoints[trackPoints.length - 1];
-        if (!lastPt || getDistanceInMeters(lastPt[0], lastPt[1], currentLat, currentLng) > 5) {
+        const moveStepM = lastPt ? getDistanceInMeters(lastPt[0], lastPt[1], currentLat, currentLng) : 999;
+        // 최소 5m 이상 이동하고 비정상 GPS 점프(300m 초과 순간 이동)가 아닐 때만 궤적 누적
+        if (!lastPt || (moveStepM > 5 && moveStepM < 300)) {
           if (lastPt) {
             totalTrackDistKm += getDistanceInKm(lastPt[0], lastPt[1], currentLat, currentLng);
           }
@@ -5006,7 +5178,11 @@
 
       document.getElementById('gps-coords').innerText = `${currentLat.toFixed(5)}, ${currentLng.toFixed(5)}`;
       shipMarker.setLatLng([currentLat, currentLng]);
-      shipMarker.setIcon(createMyShipIcon(currentShipName, currentSpeedKts));
+      const iconSig = `${currentShipName}|${currentSpeedKts.toFixed(1)}|${currentThemeMode}`;
+      if (iconSig !== lastMyShipIconSignature) {
+        lastMyShipIconSignature = iconSig;
+        shipMarker.setIcon(createMyShipIcon(currentShipName, currentSpeedKts));
+      }
 
       const guide = document.getElementById('status-guide-text');
       if (guide && !guide.classList.contains('warning-alert') && !guide.classList.contains('safe-alert') && !guide.classList.contains('offline-alert')) {
@@ -5076,7 +5252,8 @@
     // 운항 등록된 내 선박의 위치와 속도를 Firebase에 전송합니다
     function broadcastMyLocation() {
       if (!isFirebaseReady || !isMyShipOperating || !currentShipName) return;
-      firebase.database().ref('ships/' + currentShipName).update({
+      firebase.database().ref('ships/' + sanitizeFirebaseKey(currentShipName)).update({
+        shipName: currentShipName,
         lat: currentLat,
         lng: currentLng,
         speedKts: currentSpeedKts,
@@ -5092,31 +5269,40 @@
       if (shipsRefListener) ref.off('value', shipsRefListener);
 
       shipsRefListener = ref.on('value', (snapshot) => {
-        const data = snapshot.val() || {};
-        latestOnlineShipsData = data;
+        const rawData = snapshot.val() || {};
+        const normalizedData = {};
+        Object.keys(rawData).forEach(key => {
+          const item = rawData[key];
+          if (!item) return;
+          const displayShipName = item.shipName || decodeURIComponent(key.replace(/%2E/g, '.'));
+          normalizedData[displayShipName] = item;
+        });
+
+        latestOnlineShipsData = normalizedData;
         const now = Date.now();
         const STALE_THRESHOLD_MS = 120000;
 
         Object.keys(otherShipMarkers).forEach(name => {
-          if (!data[name]) {
+          if (!normalizedData[name]) {
             map.removeLayer(otherShipMarkers[name]);
             delete otherShipMarkers[name];
           }
         });
 
-        Object.keys(data).forEach(name => {
-          const shipInfo = data[name];
+        Object.keys(normalizedData).forEach(name => {
+          const shipInfo = normalizedData[name];
           if (!shipInfo) return;
 
           const isMe = (name === currentShipName);
           if (!isMe) {
             const pos = [shipInfo.lat || 35.1885, shipInfo.lng || 128.0832];
             const sKts = shipInfo.speedKts || 0;
-            const isStale = shipInfo.updatedAt && (now - shipInfo.updatedAt > STALE_THRESHOLD_MS);
+            const isStale = Boolean(shipInfo.updatedAt && (now - shipInfo.updatedAt > STALE_THRESHOLD_MS));
             const staleTag = isStale ? `<div style="color:var(--accent-red); font-size:0.75em;">⚠️ 통신지연</div>` : '';
+            const safeDisplayName = escapeHtmlText(name);
             const otherIcon = L.divIcon({
               className: '',
-              html: `<div class="other-ship-icon"><div class="other-ship-badge" style="${isStale ? 'border-color:var(--accent-orange); opacity:0.85;' : ''}">🚢 ${name}<br>${sKts.toFixed(1)} Kts${staleTag}</div><div class="other-ship-symbol">🛥️</div></div>`,
+              html: `<div class="other-ship-icon"><div class="other-ship-badge" style="${isStale ? 'border-color:var(--accent-orange); opacity:0.85;' : ''}">🚢 ${safeDisplayName}<br>${sKts.toFixed(1)} Kts${staleTag}</div><div class="other-ship-symbol">🛥️</div></div>`,
               iconSize: [140, 78],
               iconAnchor: [70, 54]
             });
@@ -5124,8 +5310,12 @@
             if (otherShipMarkers[name]) {
               otherShipMarkers[name].setLatLng(pos);
               otherShipMarkers[name].setIcon(otherIcon);
+              otherShipMarkers[name].updatedAt = shipInfo.updatedAt || now;
+              otherShipMarkers[name].isStale = isStale;
             } else {
-              const marker = L.marker(pos, { icon: otherIcon }).addTo(map).bindPopup(`<b>다른 선박: ${name}</b><br>상태: ${shipInfo.tripStatus || '운항 중'}`);
+              const marker = L.marker(pos, { icon: otherIcon }).addTo(map).bindPopup(`<b>다른 선박: ${safeDisplayName}</b><br>상태: ${escapeHtmlText(shipInfo.tripStatus || '운항 중')}`);
+              marker.updatedAt = shipInfo.updatedAt || now;
+              marker.isStale = isStale;
               otherShipMarkers[name] = marker;
             }
           }
@@ -5169,8 +5359,11 @@
       let nearestShipName = "";
       let nearestDistM = 99999;
 
+      const nowMs = Date.now();
       Object.keys(otherShipMarkers).forEach(name => {
         const marker = otherShipMarkers[name];
+        // 통신지연(120초 초과) 상태인 유령 선박 데이터는 근접 충돌 경보에서 제외합니다
+        if (marker.isStale || (marker.updatedAt && nowMs - marker.updatedAt > 120000)) return;
         const mPos = marker.getLatLng();
         const dist = getDistanceInMeters(currentLat, currentLng, mPos.lat, mPos.lng);
         if (dist <= PROXIMITY_WARN_DISTANCE_M) {
@@ -5325,18 +5518,21 @@
 
       setTimeout(() => {
         if (!modalMap) {
-          modalMap = L.map('modal-map', { zoomControl: false, attributionControl: false }).setView([35.1885, 128.0832], 15);
+          modalMap = L.map('modal-map', { zoomControl: false, attributionControl: false }).setView([currentLat, currentLng], 15);
           L.tileLayer('https://xdworld.vworld.kr/2d/Base/service/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(modalMap);
         }
         modalMap.invalidateSize({ animate: false });
 
         requestAnimationFrame(() => {
-          if (modalPolyline) modalMap.removeLayer(modalPolyline);
+          if (modalPolyline) {
+            modalMap.removeLayer(modalPolyline);
+            modalPolyline = null;
+          }
           if (log.path && log.path.length > 0) {
             modalPolyline = L.polyline(log.path, { color: '#dc2626', weight: 4 }).addTo(modalMap);
             modalMap.fitBounds(modalPolyline.getBounds(), { padding: [20, 20], animate: false });
           } else {
-            modalMap.setView([35.1885, 128.0832], 15);
+            modalMap.setView([currentLat, currentLng], 15);
           }
         });
       }, 180);
@@ -5405,7 +5601,7 @@
       document.getElementById('log-backup-input').click();
     }
 
-    // 선택한 JSON 백업 파일을 읽어 운항 기록을 복원합니다
+    // 선택한 JSON 백업 파일을 읽어 기존 기록과 병합하거나 덮어써서 복원합니다
     function importLogsBackup(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -5414,11 +5610,29 @@
         try {
           const imported = JSON.parse(evt.target.result);
           if (Array.isArray(imported)) {
-            tripLogs = imported;
+            const validItems = imported.filter(item => item && typeof item === 'object' && item.date && item.shipName);
+            if (tripLogs.length > 0 && validItems.length > 0) {
+              const mergeMode = confirm(
+                `백업 파일에서 ${validItems.length}건의 운항 기록을 읽었습니다.\n\n` +
+                `[확인]: 기존 기록(${tripLogs.length}건)을 유지하고 새 기록만 합치기 (병합)\n` +
+                `[취소]: 기존 기록을 지우고 백업 파일 내용으로 덮어쓰기`
+              );
+              if (mergeMode) {
+                const existingIds = new Set(tripLogs.map(l => l.id));
+                const newItems = validItems.filter(l => !existingIds.has(l.id));
+                tripLogs = [...newItems, ...tripLogs].sort((a, b) => (b.id || 0) - (a.id || 0));
+                saveLogsToLocalStorage();
+                renderLogList();
+                updateSurroundWidgets();
+                showNotification(`기존 기록과 병합하여 ${newItems.length}건이 추가되었습니다. (총 ${tripLogs.length}건)`);
+                return;
+              }
+            }
+            tripLogs = validItems;
             saveLogsToLocalStorage();
             renderLogList();
             updateSurroundWidgets();
-            showNotification("운항 기록 백업 파일이 성공적으로 복원되었습니다.");
+            showNotification(`운항 기록 백업 파일(${validItems.length}건)이 성공적으로 복원되었습니다.`);
           } else {
             showNotification("잘못된 백업 파일 형식입니다.");
           }
