@@ -23,7 +23,7 @@
   <!-- 브라우저 상단 테마 색상을 지정합니다 -->
   <meta name="theme-color" content="#0b0f17">
   <!-- 별도 manifest 파일 없이 실행할 수 있도록 인라인 매니페스트를 연결합니다 -->
-  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22GPS%20%EC%84%A0%EB%B0%95%20%EA%B4%80%EC%A0%9C%20%EC%8B%9C%EC%8A%A4%ED%85%9C%22%2C%22short_name%22%3A%22GPS%EA%B4%80%EC%A0%9C%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230b0f17%22%2C%22theme_color%22%3A%22%230b0f17%22%7D">
+  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22GPS%20%EC%84%A0%EB%B0%95%20%EC%9A%B4%ED%96%89%20%EA%B4%80%EC%A0%9C%20%EC%8B%9C%EC%8A%A4%ED%85%9C%22%2C%22short_name%22%3A%22GPS%EA%B4%80%EC%A0%9C%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230b0f17%22%2C%22theme_color%22%3A%22%230b0f17%22%7D">
 
   <!-- ============================================================= -->
   <!-- [HTML-3] 외부 라이브러리 (Leaflet, Firebase, 폰트) -->
@@ -187,11 +187,11 @@
       flex-shrink: 0;
     }
 
-    /* 우측 서버 연결 상태 + 밤모드/낮모드 버튼을 함께 묶는 영역입니다 */
+    /* 우측 서버 연결 상태 + 자동/수동 테마 제어 묶음입니다 */
     .server-status-cluster {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       margin-left: auto;
     }
@@ -202,6 +202,22 @@
       font-weight: 800;
       color: var(--accent-green);
       white-space: nowrap;
+    }
+
+    /* 현재 테마 자동/수동 상태 배지 스타일입니다 */
+    .theme-mode-badge {
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      background: var(--surface-card);
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+    .theme-mode-badge.auto-active {
+      border-color: var(--accent-green);
+      color: var(--accent-green);
     }
 
     /* 선박 선택 및 관리 컨트롤 묶음입니다 */
@@ -1131,7 +1147,8 @@
     .btn-center-mode.active-tracking-norotate { background: var(--accent-purple); color: #ffffff; border-color: var(--accent-purple); }
     .btn-survey-mode { background: var(--surface-btn); color: var(--text-main); }
     .btn-survey-mode.active { background: var(--accent-purple); color: #ffffff; border: 1px solid var(--accent-border); }
-    /* 서버 연결 상태 옆에 배치되는 밤모드/낮모드 전환 버튼 스타일입니다 */
+
+    /* 서버 연결 상태 옆에 배치되는 밤모드/낮모드 및 자동복귀 버튼 스타일입니다 */
     .btn-theme-toggle {
       background: var(--panel-bg);
       color: var(--text-main);
@@ -1148,6 +1165,26 @@
     .btn-theme-toggle:hover {
       background: var(--accent-soft-bg);
     }
+    .btn-theme-auto {
+      background: var(--surface-btn);
+      color: var(--accent-green);
+      border: 1.5px solid var(--accent-green);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      cursor: pointer;
+      min-height: 36px;
+      white-space: nowrap;
+      transition: all 0.2s;
+    }
+    .btn-theme-auto:hover {
+      background: var(--accent-soft-bg);
+    }
+    .btn-theme-auto.is-auto {
+      background: rgba(21, 128, 61, 0.14);
+    }
+
     .btn-calibrate { background: var(--accent-yellow); color: #ffffff; border-color: var(--accent-yellow); }
     .btn-calibrate.active { background: var(--accent-red); color: #ffffff; border-color: var(--accent-red); animation: blink 1.2s infinite; }
     @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
@@ -1492,7 +1529,7 @@
     <h1>전국 해양·내수면 GPS 선박 운항 관제 시스템</h1>
   </header>
 
-  <!-- 선박 선택·운항 등록·온라인 선박·서버 연결 및 밤모드/낮모드 바입니다 -->
+  <!-- 선박 선택·운항 등록·온라인 선박·서버 연결 및 일출일몰 자동/수동 모드 바입니다 -->
   <div class="ship-select-bar">
     <!-- 좌측: 선박 선택, 관리 메뉴, 운항 등록/해제, 온라인 선박 목록입니다 -->
     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
@@ -1527,10 +1564,12 @@
       </div>
     </div>
 
-    <!-- 우측: 서버 연결 상태 표시와 함께 배치한 밤모드/낮모드 전환 버튼입니다 -->
+    <!-- 우측: 서버 연결 상태 + 일출·일몰 자동/수동 테마 제어 영역입니다 -->
     <div class="server-status-cluster">
       <div id="connection-status">서버 연결 확인 중...</div>
-      <button type="button" class="btn-theme-toggle" id="btn-theme-toggle" onclick="toggleThemeMode()" title="낮(라이트) / 밤(다크) 시안성 모드 전환">☀️ 낮 모드</button>
+      <span class="theme-mode-badge auto-active" id="theme-auto-status" title="일출·일몰 시각 연동 상태">🌓 일출·일몰 자동</span>
+      <button type="button" class="btn-theme-toggle" id="btn-theme-toggle" onclick="toggleThemeMode()" title="수동으로 낮/밤 모드 전환 (수동 고정 모드로 전환됨)">☀️ 낮 모드</button>
+      <button type="button" class="btn-theme-auto is-auto" id="btn-theme-auto" onclick="enableAutoSolarTheme()" style="display:none;" title="일출·일몰 시각에 맞춰 자동 전환 모드로 복귀">🔄 자동전환</button>
     </div>
   </div>
 
@@ -1937,11 +1976,15 @@
     }
 
     /* =============================================================
-       낮(라이트) / 밤(다크) 시안성 테마 관리
+       일출·일몰 시각 연동 자동 전환 + 낮(라이트) / 밤(다크) 테마 관리
        ============================================================= */
-    // 저장된 테마 키와 현재 테마 모드 상태를 보관합니다
+    // 저장된 테마·자동전환 모드 키와 현재 상태 변수입니다
     const THEME_STORAGE_KEY = 'ship_theme_mode';
+    const THEME_AUTO_STORAGE_KEY = 'ship_theme_auto_enabled';
     let currentThemeMode = 'dark';
+    let isAutoSolarTheme = true; // 기본값: 일출·일몰 시각에 맞춰 자동 전환
+    let latestSunriseMin = null; // 당일 일출 시각(자정 기준 분)
+    let latestSunsetMin = null;  // 당일 일몰 시각(자정 기준 분)
 
     // CSS 변수 값을 읽어와 Canvas 계기판 등 동적 요소에 전달합니다
     function getCssVar(name, fallback) {
@@ -1950,7 +1993,7 @@
     }
 
     // 지정한 모드('dark' 또는 'light')로 화면 테마와 계기판·마커 색상을 일괄 적용합니다
-    function applyThemeMode(mode) {
+    function applyThemeMode(mode, persist = true) {
       currentThemeMode = (mode === 'light') ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', currentThemeMode);
       document.documentElement.classList.toggle('dark', currentThemeMode === 'dark');
@@ -1967,17 +2010,21 @@
       if (btn) {
         if (currentThemeMode === 'light') {
           btn.innerText = '🌙 밤 모드';
-          btn.title = '현재 낮(라이트) 시안성 모드 - 클릭 시 밤(다크) 모드로 전환';
+          btn.title = '수동으로 밤(다크) 모드로 전환 (수동 고정 모드로 변경됨)';
         } else {
           btn.innerText = '☀️ 낮 모드';
-          btn.title = '현재 밤(다크) 시안성 모드 - 클릭 시 낮(라이트) 모드로 전환';
+          btn.title = '수동으로 낮(라이트) 모드로 전환 (수동 고정 모드로 변경됨)';
         }
       }
 
-      // 브라우저 저장소에 선택한 테마를 저장합니다
-      try {
-        localStorage.setItem(THEME_STORAGE_KEY, currentThemeMode);
-      } catch (e) {}
+      // 자동/수동 모드 표시 배지와 자동복귀 버튼 상태를 동기화합니다
+      updateThemeModeIndicators();
+
+      if (persist) {
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, currentThemeMode);
+        } catch (e) {}
+      }
 
       // 계기판과 내 선박 마커 아이콘을 새 테마 색상에 맞춰 다시 그립니다
       if (typeof drawSpeedometer === 'function') {
@@ -1988,21 +2035,108 @@
       }
     }
 
-    // 밤 모드와 낮 모드를 서로 토글합니다
-    function toggleThemeMode() {
-      applyThemeMode(currentThemeMode === 'dark' ? 'light' : 'dark');
+    // 현재 자동 전환 여부와 일출/일몰 시각을 배지 및 버튼에 반영합니다
+    function updateThemeModeIndicators() {
+      const badge = document.getElementById('theme-auto-status');
+      const autoBtn = document.getElementById('btn-theme-auto');
+      const fmtMin = (m) => {
+        if (typeof m !== 'number' || isNaN(m)) return '--:--';
+        const wrapped = ((Math.round(m) % 1440) + 1440) % 1440;
+        return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
+      };
+
+      if (badge) {
+        if (isAutoSolarTheme) {
+          badge.classList.add('auto-active');
+          badge.innerText = `🌓 자동 (${fmtMin(latestSunriseMin)}~${fmtMin(latestSunsetMin)})`;
+          badge.title = `일출(${fmtMin(latestSunriseMin)})~일몰(${fmtMin(latestSunsetMin)}) 구간은 낮 모드, 그 외 시간은 밤 모드로 자동 전환됩니다.`;
+        } else {
+          badge.classList.remove('auto-active');
+          badge.innerText = `🖐️ 수동 고정`;
+          badge.title = `사용자가 수동으로 고정한 상태입니다. [🔄 자동전환]을 누르면 일출·일몰 자동 모드로 돌아갑니다.`;
+        }
+      }
+
+      if (autoBtn) {
+        autoBtn.style.display = isAutoSolarTheme ? 'none' : 'inline-block';
+      }
     }
 
-    // 초기 진입 시 저장된 테마를 불러오거나 기본 밤 모드를 적용합니다
+    // 현재 시각이 일출~일몰 사이인지 판별해 목표 테마('light' 또는 'dark')를 반환합니다
+    function getSolarTargetTheme(now = new Date()) {
+      if (typeof latestSunriseMin === 'number' && typeof latestSunsetMin === 'number' &&
+          !isNaN(latestSunriseMin) && !isNaN(latestSunsetMin)) {
+        const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+        const sr = ((latestSunriseMin % 1440) + 1440) % 1440;
+        const ss = ((latestSunsetMin % 1440) + 1440) % 1440;
+        if (sr <= ss) {
+          return (nowMin >= sr && nowMin < ss) ? 'light' : 'dark';
+        } else {
+          // 자정을 걸치는 극단 위도 예외 처리
+          return (nowMin >= sr || nowMin < ss) ? 'light' : 'dark';
+        }
+      }
+      // 일출·일몰 계산 전 fallback (06:00~18:00 낮, 그 외 밤)
+      const hr = now.getHours();
+      return (hr >= 6 && hr < 18) ? 'light' : 'dark';
+    }
+
+    // 자동 전환 모드가 활성화된 경우 현재 일출·일몰 시각에 맞춰 모드를 전환합니다
+    function syncThemeWithSunriseSunset(now = new Date()) {
+      updateThemeModeIndicators();
+      if (!isAutoSolarTheme) return;
+      const targetMode = getSolarTargetTheme(now);
+      if (currentThemeMode !== targetMode) {
+        applyThemeMode(targetMode, true);
+      }
+    }
+
+    // 밤 모드와 낮 모드를 수동으로 토글합니다 (수동 고정 모드로 전환)
+    function toggleThemeMode() {
+      isAutoSolarTheme = false;
+      try {
+        localStorage.setItem(THEME_AUTO_STORAGE_KEY, '0');
+      } catch (e) {}
+      applyThemeMode(currentThemeMode === 'dark' ? 'light' : 'dark', true);
+    }
+
+    // 일출·일몰 시각에 따른 자동 모드 전환을 다시 활성화합니다
+    function enableAutoSolarTheme() {
+      isAutoSolarTheme = true;
+      try {
+        localStorage.setItem(THEME_AUTO_STORAGE_KEY, '1');
+      } catch (e) {}
+      syncThemeWithSunriseSunset(new Date());
+    }
+
+    // 초기 진입 시 저장된 자동전환/테마 설정을 불러오고 일출·일몰 시각에 맞춰 적용합니다
     function initThemeMode() {
       try {
-        const saved = localStorage.getItem(THEME_STORAGE_KEY);
-        if (saved === 'light' || saved === 'dark') {
-          applyThemeMode(saved);
-          return;
+        const savedAuto = localStorage.getItem(THEME_AUTO_STORAGE_KEY);
+        if (savedAuto === '0') {
+          isAutoSolarTheme = false;
+        } else {
+          isAutoSolarTheme = true;
         }
-      } catch (e) {}
-      applyThemeMode('dark');
+      } catch (e) {
+        isAutoSolarTheme = true;
+      }
+
+      // 일출·일몰 시각을 먼저 계산해 현재 시각에 맞는 초기 모드를 결정합니다
+      updateSurroundWidgets();
+
+      if (isAutoSolarTheme) {
+        applyThemeMode(getSolarTargetTheme(new Date()), true);
+      } else {
+        try {
+          const saved = localStorage.getItem(THEME_STORAGE_KEY);
+          if (saved === 'light' || saved === 'dark') {
+            applyThemeMode(saved, false);
+            return;
+          }
+        } catch (e) {}
+        applyThemeMode(getSolarTargetTheme(new Date()), true);
+      }
     }
 
     // 날짜 객체를 한국 시간 기준 YYYY-MM-DD 문자열로 변환합니다
@@ -2049,28 +2183,33 @@
                     Math.tan(latRad) * Math.tan(declRad);
 
       const sunEl = document.getElementById('sun-times');
-      if (sunEl) {
-        if (cosHa >= 1) {
-          sunEl.innerText = "일출 없음 / 일몰 없음";
-        } else if (cosHa <= -1) {
-          sunEl.innerText = "24시간 일조";
-        } else {
-          const haDeg = Math.acos(cosHa) * (180 / Math.PI);
-          const solarNoonMin = 720 - 4 * lng - eqTimeMin + tzOffsetHours * 60;
-          const haMin = haDeg * 4;
+      if (cosHa >= 1) {
+        latestSunriseMin = null;
+        latestSunsetMin = null;
+        if (sunEl) sunEl.innerText = "일출 없음 / 일몰 없음";
+      } else if (cosHa <= -1) {
+        latestSunriseMin = 0;
+        latestSunsetMin = 1440;
+        if (sunEl) sunEl.innerText = "24시간 일조";
+      } else {
+        const haDeg = Math.acos(cosHa) * (180 / Math.PI);
+        const solarNoonMin = 720 - 4 * lng - eqTimeMin + tzOffsetHours * 60;
+        const haMin = haDeg * 4;
 
-          const sunriseMin = solarNoonMin - haMin;
-          const sunsetMin = solarNoonMin + haMin;
+        const sunriseMin = solarNoonMin - haMin;
+        const sunsetMin = solarNoonMin + haMin;
 
-          const formatMinutesToTime = (totalMin) => {
-            const wrapped = ((Math.round(totalMin) % 1440) + 1440) % 1440;
-            const hr = Math.floor(wrapped / 60);
-            const mn = wrapped % 60;
-            return `${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')}`;
-          };
+        latestSunriseMin = sunriseMin;
+        latestSunsetMin = sunsetMin;
 
-          sunEl.innerText = `${formatMinutesToTime(sunriseMin)} / ${formatMinutesToTime(sunsetMin)}`;
-        }
+        const formatMinutesToTime = (totalMin) => {
+          const wrapped = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+          const hr = Math.floor(wrapped / 60);
+          const mn = wrapped % 60;
+          return `${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')}`;
+        };
+
+        if (sunEl) sunEl.innerText = `${formatMinutesToTime(sunriseMin)} / ${formatMinutesToTime(sunsetMin)}`;
       }
 
       // 기준 삭 시각으로부터 경과 일수를 구해 달 모양과 조도를 계산합니다
@@ -2148,6 +2287,13 @@
         }
       } else {
         if (lastTripEl) lastTripEl.innerText = "기록 없음";
+      }
+
+      // 일출·일몰 시각이 갱신될 때 자동 전환 모드라면 현재 시각과 대조해 적용합니다
+      if (isAutoSolarTheme) {
+        syncThemeWithSunriseSunset(now);
+      } else {
+        updateThemeModeIndicators();
       }
     }
 
@@ -3549,12 +3695,19 @@
       }
     });
 
-    // 1초마다 현재 날짜·시각과 진행 중 트립 소요 시간을 갱신합니다
+    // 1초마다 현재 날짜·시각, 일출·일몰 자동 모드 전환, 진행 중 트립 소요 시간을 갱신합니다
     function updateClock() {
       const now = new Date();
       if (now.getSeconds() % 15 === 0) {
         updateOnlineShipBadges();
       }
+      // 자정이 지나 날짜가 바뀌면 일출/일몰·달 위상·당일 통계를 갱신합니다
+      if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() === 0) {
+        updateSurroundWidgets();
+      } else if (isAutoSolarTheme) {
+        syncThemeWithSunriseSunset(now);
+      }
+
       const year = now.getFullYear();
       const month = String(now.getMonth() + 1).padStart(2, '0');
       const date = String(now.getDate()).padStart(2, '0');
