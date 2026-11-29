@@ -1580,7 +1580,7 @@
     <div class="server-status-cluster">
       <div id="connection-status">서버 연결 확인 중...</div>
 
-      <!-- 오른쪽 패널에서 상단 '서버 연결됨' 옆으로 이동한 확인창·알람소리 스위치 그룹입니다 -->
+      <!-- 상단 '서버 연결됨' 옆에 배치된 확인창·알람소리 스위치 그룹입니다 -->
       <div class="top-switch-group">
         <div class="alarm-switch-container">
           <span>💬 확인창</span>
@@ -1885,6 +1885,10 @@
     let isSurveyMode = false;
     let isCalibratedMode = false, isFirstGps = true;
     let showConfirmAlerts = true;
+
+    // 입항 시각 실시간 시계 동작 및 도착 종료 시 시각 스톱 제어 상태 변수입니다
+    let isEndTimeStopped = false;
+    let lockedEndTimeStr = "";
 
     /* =============================================================
        GPS 좌표·속도 기반 자동 출항 시작 및 자동 도착·종료 설정
@@ -3270,6 +3274,10 @@
       hasSaved = false;
       isNavigating = true;
 
+      // 새 출항 시작 시 입항 시각 스톱 상태를 해제해 다시 현재 시각이 흐르도록 합니다
+      isEndTimeStopped = false;
+      lockedEndTimeStr = "";
+
       if (currentLat && currentLng) {
         trackPoints.push([currentLat, currentLng]);
         if (trackPolyline) trackPolyline.addLatLng([currentLat, currentLng]);
@@ -3278,7 +3286,7 @@
       tripStartTime = new Date();
       const startTimeStr = formatHHMMSS(tripStartTime);
       document.getElementById('start-time-input').value = startTimeStr;
-      document.getElementById('end-time-input').value = "";
+      document.getElementById('end-time-input').value = formatHHMMSS(tripStartTime);
 
       document.getElementById('active-timer-box').classList.add('show');
       btnStart.disabled = true;
@@ -3364,10 +3372,14 @@
       }
     }
 
-    // 트립 소요 시간·거리·평균속도·최고속도·궤적을 계산해 기록 목록 맨 앞에 저장합니다
+    // 트립 소요 시간·거리·평균속도·최고속도·궤적을 계산하고 도착 시각을 스톱·기록합니다
     function stopAndSaveTrip() {
       const endTime = new Date();
       const endTimeStr = formatHHMMSS(endTime);
+
+      // 도착 종료 시점의 시각으로 입항 시각 시계를 멈추고 고정합니다
+      isEndTimeStopped = true;
+      lockedEndTimeStr = endTimeStr;
       document.getElementById('end-time-input').value = endTimeStr;
 
       const durationSec = Math.floor((endTime.getTime() - tripStartTime.getTime()) / 1000);
@@ -3703,7 +3715,7 @@
       }
     });
 
-    // 1초마다 현재 날짜·시각, 일출·일몰 자동 모드 전환, 진행 중 트립 소요 시간을 갱신합니다
+    // 1초마다 현재 날짜·시각, 입항 시각 실시간 시계(미정지 시), 일출·일몰 자동 모드 전환, 소요 시간을 갱신합니다
     function updateClock() {
       const now = new Date();
       if (now.getSeconds() % 15 === 0) {
@@ -3721,8 +3733,19 @@
       const weekDays = ['일', '월', '화', '수', '목', '금', '토'];
       const day = weekDays[now.getDay()];
 
+      const nowHms = formatHHMMSS(now);
       document.getElementById('live-date').innerText = `${year}년 ${month}월 ${date}일 (${day})`;
       document.getElementById('live-time').innerText = formatClockTime(now);
+
+      // 도착 종료가 실행되기 전까지는 입항 시각도 현재 시각처럼 초 단위로 갱신되고, 도착 종료 시 고정됩니다
+      const endTimeInput = document.getElementById('end-time-input');
+      if (endTimeInput) {
+        if (isEndTimeStopped && lockedEndTimeStr) {
+          endTimeInput.value = lockedEndTimeStr;
+        } else {
+          endTimeInput.value = nowHms;
+        }
+      }
 
       if (isDrivingStarted && tripStartTime) {
         const diffSec = (now.getTime() - tripStartTime.getTime()) / 1000;
